@@ -1,4 +1,4 @@
-// 上游源列表：free9999/ipupdate 全部节点配置槽位（共 108 个，2026-12-21 枚举）
+// 上游源列表：free9999/ipupdate 全部节点配置槽位（共 107 个，2026-12-21 枚举）
 // 主源 GitLab raw，失败自动切 67867867.xyz 镜像。warp 空模板与 ini 小众格式未纳入。
 const SOURCES = [
  {
@@ -72,10 +72,6 @@ const SOURCES = [
  {
   "id": "backup-ip-mieru-2",
   "path": "backup/img/1/2/ip/mieru/2/config.json"
- },
- {
-  "id": "backup-ip-naiveproxy",
-  "path": "backup/img/1/2/ip/naiveproxy/config.json"
  },
  {
   "id": "backup-ip-naiveproxy-1",

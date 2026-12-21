@@ -6,7 +6,7 @@ const src = (id, path) => ({ id, path });
 let passed = 0;
 const check = (name, cond, extra = "") => { assert.ok(cond, `${name} FAILED ${extra}`); passed++; console.log("ok -", name); };
 
-check("源列表 108 个且 id 唯一", SOURCES.length === 108 && new Set(SOURCES.map((s) => s.id)).size === 108, String(SOURCES.length));
+check("源列表 107 个且 id 唯一", SOURCES.length === 107 && new Set(SOURCES.map((s) => s.id)).size === 107, String(SOURCES.length));
 check("源列表含 ip 层与根目录", SOURCES.some((s) => s.path === "backup/img/1/2/ip/hysteria/1/config.json")
   && SOURCES.some((s) => s.path === "clash/config.yaml")
   && SOURCES.some((s) => s.path === "v2rayN/8/guiNConfig.json")
@@ -71,4 +71,15 @@ r = parseContent(JSON.stringify({ outbounds: [
 ]}), src("singbox-root", "singbox/config.json"));
 check("singbox 根版 auth_str", r.nodes.length === 1 && renderShareLink(assignNames(r.nodes)[0]).includes("auth=fake-auth"), JSON.stringify(r.dropped));
 
+
+r = parseContent(JSON.stringify({
+  password: "fakepass", method: "aes-256-cfb", protocol: "auth_aes128_md5", protocol_param: "",
+  obfs: "tls1.2_ticket_auth", obfs_param: "", udp: true,
+  server_settings: { listen_address: "0.0.0.0", listen_port: 443 },
+  client_settings: { server: "203.0.113.39", server_port: 443, listen_address: "127.0.0.1", listen_port: 1080 },
+  over_tls_settings: { enable: true, server_domain: "cdn.example.net", path: "/ws", root_cert_file: "" },
+}), src("ssrot", "SSROT/config.json"));
+check("SSROT 嵌套 ssr", r.nodes.length === 1 && r.nodes[0].protocol === "ssr"
+  && renderShareLink(assignNames(r.nodes)[0]).startsWith("ssr://")
+  && renderClashYaml(r.nodes, Date.now()).includes("type: ssr"), JSON.stringify(r.dropped));
 console.log(`\nALL ${passed} CHECKS PASSED`);

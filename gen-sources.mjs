@@ -15,7 +15,6 @@ for (const layer of ["ip", "ipp"]) {
   for (const i of range(1, 4)) add(`${b}/hysteria2/${i}/config.json`);
   for (const i of range(1, 2)) add(`${b}/juicity/${i}/config.json`);
   for (const i of range(1, 2)) add(`${b}/mieru/${i}/config.json`);
-  if (layer === "ip") add(`${b}/naiveproxy/config.json`);
   for (const i of range(1, 2)) add(`${b}/naiveproxy/${i}/config.json`);
   for (const i of range(1, 4)) add(`${b}/quick/${i}/config.yaml`);
   for (const i of range(1, 2)) add(`${b}/shadowquic/${i}/client.yaml`);

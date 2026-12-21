@@ -22,7 +22,7 @@ const MIRROR_RAW = "https://www.67867867.xyz/Alvin9999/PAC/refs/heads/master/";
 const FETCH_TIMEOUT_MS = 10000;
 const CONCURRENCY = 3;
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 缓存超过 6 小时，请求时后台刷新
-const BATCH_SIZE = 25; // 单次刷新抓的源数；108 源分 5 批轮转，含镜像兜底也不超免费版 50 子请求
+const BATCH_SIZE = 25; // 单次刷新抓的源数；107 源分 5 批轮转，含镜像兜底也不超免费版 50 子请求
 
 // ---------- 工具 ----------
 const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -150,6 +150,7 @@ function validateNode(n) {
       if (!n.authStr && !n.password) return "missing-auth";
       break;
     case "ss":
+    case "ssr":
       if (!n.method || !n.password) return "missing-method-or-password";
       break;
     case "tuic":
@@ -218,6 +219,10 @@ function parseClashProxy(p, source) {
     case "shadowsocks":
       return makeNode("ss", { ...base, method: str(p.cipher), password: str(p.password),
         plugin: str(p.plugin), pluginOpts: isObj(p["plugin-opts"]) ? p["plugin-opts"] : null }, source);
+    case "ssr":
+      return makeNode("ssr", { ...base, method: str(p.cipher), password: str(p.password),
+        ssrProtocol: str(p.protocol), ssrProtocolParam: str(p["protocol-param"]),
+        obfs: str(p.obfs), obfsParam: str(p["obfs-param"]) }, source);
     case "hysteria":
       return makeNode("hysteria", { ...base, authStr: str(p["auth-str"] || p.auth_str || p.auth),
         password: str(p.password), hyProtocol: str(p.protocol), up: num(p.up), down: num(p.down),
@@ -464,6 +469,15 @@ function parseSsCore(cfg, source) {
     pluginOpts: str(cfg.plugin_opts) ? { _raw: str(cfg.plugin_opts) } : null,
   }, source);
 }
+function parseSsrot(cfg, source) {
+  // SSR-over-TLS 嵌套格式：server/port 在 client_settings，over_tls_settings 无标准链接等价物，尽力保留为 ssr
+  const c = isObj(cfg.client_settings) ? cfg.client_settings : {};
+  return makeNode("ssr", {
+    server: str(c.server), port: c.server_port, method: str(cfg.method),
+    password: str(cfg.password), ssrProtocol: str(cfg.protocol),
+    ssrProtocolParam: str(cfg.protocol_param), obfs: str(cfg.obfs), obfsParam: str(cfg.obfs_param),
+  }, source);
+}
 function parseSsGuiConfig(c, source) {
   return makeNode("ss", {
     name: str(c.remarks), server: str(c.server), port: c.server_port,
@@ -489,7 +503,7 @@ function parseV2rayNGuiItem(v, source) {
   }, source);
 }
 // ---------- 分享链接 -> 节点（用于明文/Base64 订阅源） ----------
-const LINK_SCHEMES = ["vless", "vmess", "trojan", "ss", "hysteria", "hysteria2", "hy2", "tuic", "juicity", "shadowquic", "sq", "anytls", "naive+https", "mierus", "socks5", "socks"];
+const LINK_SCHEMES = ["vless", "vmess", "trojan", "ss", "ssr", "hysteria", "hysteria2", "hy2", "tuic", "juicity", "shadowquic", "sq", "anytls", "naive+https", "mierus", "socks5", "socks"];
 function extractLinks(text) {
   const re = new RegExp(`(?:${LINK_SCHEMES.map((s) => s.replace("+", "\\+")).join("|")})://[^\\s"'<>\\]]+`, "gi");
   return (text.match(re) || []).map((l) => l.replace(/[),.;]+$/, ""));
@@ -504,6 +518,16 @@ function parseShareLink(link, source) {
         host: str(j.host), path: str(j.path), serviceName: str(j.path),
         security: str(j.tls) === "tls" ? "tls" : "", sni: str(j.sni), alpn: arr(str(j.alpn).split(",")),
         fingerprint: str(j.fp) }, source);
+    }
+    if (scheme === "ssr") {
+      const raw = b64decodeLoose(link.slice(6).split("#")[0]);
+      const [main, query = ""] = raw.split("/?");
+      const parts = main.split(":");
+      const q = new URLSearchParams(query);
+      return makeNode("ssr", { server: parts[0], port: parts[1], ssrProtocol: parts[2] || "origin",
+        method: parts[3], obfs: parts[4] || "plain", password: b64decodeLoose(parts[5] || ""),
+        obfsParam: b64decodeLoose(q.get("obfsparam") || ""), ssrProtocolParam: b64decodeLoose(q.get("protoparam") || ""),
+        name: b64decodeLoose(q.get("remarks") || "") }, source);
     }
     if (scheme === "naive+https") {
       const u = new URL(link.slice(6));
@@ -626,6 +650,7 @@ function parseContent(text, source) {
     if (obj.remote_addr && obj.remote_port) return { nodes: collect([parseTrojanNative(obj, source)]), dropped, format: "trojan-native" };
     if (Array.isArray(obj.configs)) return { nodes: collect(obj.configs.map((c) => parseSsGuiConfig(c, source))), dropped, format: "ss-gui" };
     if (Array.isArray(obj.vmess)) return { nodes: collect(obj.vmess.map((v) => parseV2rayNGuiItem(v, source))), dropped, format: "v2rayn-gui" };
+    if (isObj(obj.client_settings) && obj.method) return { nodes: collect([parseSsrot(obj, source)]), dropped, format: "ssrot" };
     if (obj.server && obj.server_port && obj.method) return { nodes: collect([parseSsCore(obj, source)]), dropped, format: "ss-core" };
     if (obj.server && obj.auth) return { nodes: collect([parseHysteria2Native(obj, source)]), dropped, format: "hysteria2-native?" };
   }
@@ -712,6 +737,15 @@ function renderShareLink(n) {
         return `ss://${encodeURIComponent(n.method)}:${encodeURIComponent(n.password)}@${host}:${n.port}` + qs({ plugin }) + frag;
       }
       return `ss://${b64urlEncode(`${n.method}:${n.password}`)}@${host}:${n.port}` + qs({ plugin }) + frag;
+    }
+    case "ssr": {
+      const main = `${n.server}:${n.port}:${n.ssrProtocol || "origin"}:${n.method}:${n.obfs || "plain"}:${b64urlEncode(n.password)}`;
+      const params = new URLSearchParams();
+      if (n.obfsParam) params.set("obfsparam", b64urlEncode(n.obfsParam));
+      if (n.ssrProtocolParam) params.set("protoparam", b64urlEncode(n.ssrProtocolParam));
+      if (n.name) params.set("remarks", b64urlEncode(n.name));
+      const q = params.toString();
+      return `ssr://${b64urlEncode(main + (q ? "/?" + q : ""))}`;
     }
     case "hysteria":
       return `hysteria://${host}:${n.port}` + qs({
@@ -815,6 +849,13 @@ function clashProxy(n) {
         p.plugin = n.plugin === "obfs-local" ? "obfs" : n.plugin;
         if (n.pluginOpts && !n.pluginOpts._raw) p["plugin-opts"] = n.pluginOpts;
       }
+      break;
+    case "ssr":
+      p.type = "ssr"; p.cipher = n.method; p.password = n.password;
+      p.protocol = n.ssrProtocol || "origin";
+      if (n.ssrProtocolParam) p["protocol-param"] = n.ssrProtocolParam;
+      p.obfs = n.obfs || "plain";
+      if (n.obfsParam) p["obfs-param"] = n.obfsParam;
       break;
     case "hysteria":
       p["auth-str"] = n.authStr || n.password;
@@ -958,7 +999,8 @@ async function processSource(source) {
   const primary = await fetchText(GITLAB_RAW + source.path);
   let used = "gitlab";
   let result = primary.ok ? parseContent(primary.text, source) : null;
-  if (!primary.ok || !result || result.nodes.length === 0) {
+  // 镜像只同步了 backup/ 树，根目录类别在镜像上必 404，不浪费子请求
+  if ((!primary.ok || !result || result.nodes.length === 0) && source.path.startsWith("backup/")) {
     const mirror = await fetchText(MIRROR_RAW + source.path);
     if (mirror.ok) {
       const mirrorResult = parseContent(mirror.text, source);
@@ -1042,7 +1084,7 @@ function nodesFromState(state) {
       if (!seen.has(key)) seen.set(key, n);
     }
   }
-  const order = { hysteria2: 0, hysteria: 1, vless: 2, vmess: 3, trojan: 4, ss: 5, tuic: 6, anytls: 7, juicity: 8, shadowquic: 9, naive: 10, mieru: 11, socks5: 12, http: 13 };
+  const order = { hysteria2: 0, hysteria: 1, vless: 2, vmess: 3, trojan: 4, ss: 5, ssr: 6, tuic: 7, anytls: 8, juicity: 9, shadowquic: 10, naive: 11, mieru: 12, socks5: 13, http: 14 };
   const nodes = [...seen.values()].sort((a, b) =>
     (order[a.protocol] - order[b.protocol]) || a.source.localeCompare(b.source) || a.server.localeCompare(b.server));
   assignNames(nodes);
