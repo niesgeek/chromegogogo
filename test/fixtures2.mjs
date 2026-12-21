@@ -2,6 +2,7 @@
 import assert from "node:assert";
 const { __test } = await import("../src/index.js");
 const { parseContent, renderShareLink, renderClashYaml, assignNames, SOURCES } = __test;
+const { processSource } = __test;
 const src = (id, path) => ({ id, path });
 let passed = 0;
 const check = (name, cond, extra = "") => { assert.ok(cond, `${name} FAILED ${extra}`); passed++; console.log("ok -", name); };
@@ -83,3 +84,13 @@ check("SSROT 嵌套 ssr", r.nodes.length === 1 && r.nodes[0].protocol === "ssr"
   && renderShareLink(assignNames(r.nodes)[0]).startsWith("ssr://")
   && renderClashYaml(r.nodes, Date.now()).includes("type: ssr"), JSON.stringify(r.dropped));
 console.log(`\nALL ${passed} CHECKS PASSED`);
+
+// 根目录源主源失败（无镜像兜底）应报 fetch 错误而不是抛异常
+{
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("rate limited", { status: 429 });
+  const r2 = await processSource({ id: "clash", path: "clash/config.yaml" });
+  globalThis.fetch = origFetch;
+  check("根目录源失败不抛异常", r2.ok === false && r2.error === "http-429", JSON.stringify(r2));
+}
+console.log(`\nALL ${passed} CHECKS PASSED (final)`);

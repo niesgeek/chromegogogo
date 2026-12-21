@@ -4102,7 +4102,7 @@ async function fetchText(url) {
       const resp = await fetch(url, {
         headers: { "User-Agent": "proxy-sub/2.0 (+cloudflare-worker)", Accept: "text/plain, application/json, */*" },
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-        cf: { cacheTtl: 300, cacheEverything: false },
+        cf: { cacheTtl: 900, cacheEverything: true },
       });
       if (resp.ok) return { ok: true, text: await resp.text(), status: resp.status };
       lastError = `http-${resp.status}`;
@@ -4133,6 +4133,10 @@ async function processSource(source) {
       return { source: source.id, ok: false, error: primary.error || mirror.error || "fetch-failed",
         nodes: [], dropped: [], format: "", via: "", ms: Date.now() - started };
     }
+  }
+  if (!result) {
+    return { source: source.id, ok: false, error: primary.error || "fetch-failed",
+      nodes: [], dropped: [], format: "", via: "", ms: Date.now() - started };
   }
   return { source: source.id, ok: result.nodes.length > 0, error: result.nodes.length ? "" : "no-valid-nodes",
     nodes: result.nodes, dropped: result.dropped, format: result.format, via: used, ms: Date.now() - started };
@@ -4301,5 +4305,5 @@ export default {
 };
 
 // 供本地测试
-export const __test = { parseContent, renderShareLink, renderClashYaml, validateNode, nodeKey, assignNames, splitHostPort, extractLinks, parseShareLink, SOURCES };
+export const __test = { parseContent, processSource, renderShareLink, renderClashYaml, validateNode, nodeKey, assignNames, splitHostPort, extractLinks, parseShareLink, SOURCES };
 
