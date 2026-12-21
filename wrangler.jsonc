@@ -1,0 +1,16 @@
+{
+  // chromegogogo：从 free9999/ipupdate 提取代理节点并输出订阅的 Cloudflare Worker
+  "name": "chromegogogo",
+  "main": "src/index.js",
+  "compatibility_date": "2025-06-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  // KV 绑定不写 id：部署时 Cloudflare 自动创建并绑定（automatic provisioning）
+  "kv_namespaces": [
+    { "binding": "SUB_KV" }
+  ],
+  // 每 15 分钟刷新一批源（108 个源分 5 批轮转，约 75 分钟全量一轮）
+  "triggers": {
+    "crons": ["*/15 * * * *"]
+  }
+}

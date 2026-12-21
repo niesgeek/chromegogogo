@@ -1,0 +1,4 @@
+# /debug 与 /update 的鉴权口令，自己设一串随机字符；不设则这两个接口禁用
+DEBUG_TOKEN=
+# 可选：订阅访问口令，设了之后订阅地址要带 ?token=值
+SUB_TOKEN=
