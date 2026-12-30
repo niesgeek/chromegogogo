@@ -794,12 +794,56 @@ function renderShareLink(n) {
 }
 
 // ---------- Clash / Mihomo YAML 渲染 ----------
+// Mihomo 初始化时会拒绝不支持的 ssr protocol/obfs/cipher，一个坏节点会让整个订阅导入失败，
+// 所以这类节点只保留在 /raw 分享链接里，不进 Clash YAML。
+const MIHOMO_SSR_PROTOCOLS = new Set(["origin", "auth_sha1_v4", "auth_aes128_md5", "auth_aes128_sha1", "auth_chain_a", "auth_chain_b"]);
+const MIHOMO_SSR_OBFS = new Set(["plain", "http_simple", "http_post", "random_head", "tls1.2_ticket_auth"]);
+const MIHOMO_SSR_CIPHERS = new Set(["none", "rc4", "rc4-md5",
+  "aes-128-cfb", "aes-192-cfb", "aes-256-cfb", "aes-128-ctr", "aes-192-ctr", "aes-256-ctr",
+  "camellia-128-cfb", "camellia-192-cfb", "camellia-256-cfb",
+  "bf-cfb", "cast5-cfb", "des-cfb", "idea-cfb", "rc2-cfb", "seed-cfb",
+  "salsa20", "chacha20", "chacha20-ietf"]);
+function ssrClashCompatible(protocol, obfs, cipher) {
+  const proto = str(protocol || "origin").toLowerCase().replace(/_compatible$/, "");
+  const ob = str(obfs || "plain").toLowerCase().replace(/_compatible$/, "");
+  return MIHOMO_SSR_PROTOCOLS.has(proto) && MIHOMO_SSR_OBFS.has(ob)
+    && MIHOMO_SSR_CIPHERS.has(str(cipher).toLowerCase());
+}
+// SS plugin 名归一化：上游 GUI 配置里常见 v2ray-plugin.exe / obfs-local，Mihomo 只认固定名字
+const MIHOMO_SS_PLUGINS = new Set(["obfs", "v2ray-plugin", "gost-plugin", "shadow-tls", "restls"]);
+function normalizeSsPlugin(plugin) {
+  let name = str(plugin).toLowerCase().replace(/\.exe$/, "");
+  if (name === "obfs-local" || name === "simple-obfs") name = "obfs";
+  return MIHOMO_SS_PLUGINS.has(name) ? name : "";
+}
+// plugin_opts 原始字符串（k=v;k=v）转 Mihomo plugin-opts
+function parsePluginOpts(raw) {
+  const opts = {};
+  for (const part of str(raw).split(";")) {
+    const eq = part.indexOf("=");
+    if (eq <= 0) continue;
+    const k = part.slice(0, eq).trim().toLowerCase();
+    const v = part.slice(eq + 1).trim();
+    if (!v) continue;
+    if (k === "obfs") opts.mode = v;
+    else if (k === "obfs-host" || k === "host") opts.host = v;
+    else if (k === "mode" || k === "path") opts[k] = v;
+    else if (k === "tls" || k === "mux") opts[k] = v === "true" || v === "1";
+  }
+  return Object.keys(opts).length ? opts : null;
+}
 function clashProxy(n) {
+  if (n.protocol === "ssr" && !ssrClashCompatible(n.ssrProtocol, n.obfs, n.method)) return null;
   // 来源本身是 clash 配置时原样透传（改名），保真度最高
   if (n.clashRaw) {
     const raw = JSON.parse(JSON.stringify(n.clashRaw));
     raw.name = n.name;
     if (raw.udp === undefined) raw.udp = true;
+    if (str(raw.type).toLowerCase() === "ss" && raw.plugin) {
+      const plugin = normalizeSsPlugin(raw.plugin);
+      if (!plugin) return null;
+      raw.plugin = plugin;
+    }
     return raw;
   }
   const p = { name: n.name, type: n.protocol, server: n.server, port: n.port, udp: true };
@@ -846,15 +890,18 @@ function clashProxy(n) {
     case "ss":
       p.type = "ss"; p.cipher = n.method; p.password = n.password;
       if (n.plugin) {
-        p.plugin = n.plugin === "obfs-local" ? "obfs" : n.plugin;
-        if (n.pluginOpts && !n.pluginOpts._raw) p["plugin-opts"] = n.pluginOpts;
+        const plugin = normalizeSsPlugin(n.plugin);
+        if (!plugin) return null; // Mihomo 不认识的 plugin 会让整个订阅导入失败
+        p.plugin = plugin;
+        const opts = n.pluginOpts && n.pluginOpts._raw ? parsePluginOpts(n.pluginOpts._raw) : n.pluginOpts;
+        if (opts) p["plugin-opts"] = opts;
       }
       break;
     case "ssr":
       p.type = "ssr"; p.cipher = n.method; p.password = n.password;
-      p.protocol = n.ssrProtocol || "origin";
+      p.protocol = str(n.ssrProtocol || "origin").toLowerCase().replace(/_compatible$/, "");
       if (n.ssrProtocolParam) p["protocol-param"] = n.ssrProtocolParam;
-      p.obfs = n.obfs || "plain";
+      p.obfs = str(n.obfs || "plain").toLowerCase().replace(/_compatible$/, "");
       if (n.obfsParam) p["obfs-param"] = n.obfsParam;
       break;
     case "hysteria":

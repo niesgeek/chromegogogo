@@ -83,6 +83,28 @@ r = parseContent(JSON.stringify({
 check("SSROT 嵌套 ssr", r.nodes.length === 1 && r.nodes[0].protocol === "ssr"
   && renderShareLink(assignNames(r.nodes)[0]).startsWith("ssr://")
   && renderClashYaml(r.nodes, Date.now()).includes("type: ssr"), JSON.stringify(r.dropped));
+// Mihomo 不支持的 ssr protocol/obfs（auth_chain_f / tls1.2_ticket_fastauth）不能进 Clash YAML，
+// 否则一个坏节点让整个订阅导入失败；/raw 分享链接仍保留
+r = parseContent(JSON.stringify({
+  password: "fakepass", method: "aes-256-cfb", protocol: "auth_chain_f", protocol_param: "",
+  obfs: "tls1.2_ticket_fastauth", obfs_param: "", udp: true,
+  client_settings: { server: "203.0.113.40", server_port: 443 },
+}), src("ssrot", "SSROT/config.json"));
+check("不支持的 ssr 不进 clash yaml", r.nodes.length === 1
+  && renderShareLink(assignNames(r.nodes)[0]).startsWith("ssr://")
+  && !renderClashYaml(r.nodes, Date.now()).includes("type: ssr"), JSON.stringify(r.dropped));
+
+// SS plugin 名归一化 + plugin_opts 原始字符串转 plugin-opts
+r = parseContent(JSON.stringify({ configs: [
+  { server: "203.0.113.41", server_port: 8388, password: "fakepass", method: "aes-256-gcm",
+    plugin: "v2ray-plugin.exe", plugin_opts: "mode=websocket;host=cdn.example.net;path=/ws;tls=true", remarks: "ss-plugin" },
+] }), src("ss-txt", "SS/ssconfig.txt"));
+{
+  const y = renderClashYaml(assignNames(r.nodes), Date.now());
+  check("v2ray-plugin.exe 归一化 + plugin-opts", r.nodes.length === 1
+    && y.includes("plugin: v2ray-plugin") && !y.includes(".exe")
+    && y.includes("mode: websocket") && y.includes("host: cdn.example.net") && y.includes('path: "/ws"'), y);
+}
 console.log(`\nALL ${passed} CHECKS PASSED`);
 
 // 根目录源主源失败（无镜像兜底）应报 fetch 错误而不是抛异常
