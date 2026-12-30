@@ -20,7 +20,7 @@ let r = parseContent(JSON.stringify({
   activeProfile: "default", rpcPort: 8964, socks5Port: 1080,
 }), src("mieru-1", "mieru/1/config.json"));
 check("mieru 解析", r.nodes.length === 1 && r.format === "mieru-native", JSON.stringify(r.dropped));
-check("mieru clash", renderClashYaml(assignNames(r.nodes), Date.now()).includes("type: mieru"));
+check("mieru 不进 clash yaml", !renderClashYaml(assignNames(r.nodes), Date.now()).includes("type: mieru"));
 
 r = parseContent(JSON.stringify({
   run_type: "client", local_addr: "127.0.0.1", local_port: 1080,

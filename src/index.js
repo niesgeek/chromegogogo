@@ -3962,7 +3962,11 @@ function withPluginMode(plugin, opts) {
   }
   return Object.keys(o).length ? o : null;
 }
+// Noah 的 Clash Verge Rev 内核不支持 juicity（报 unsupport proxy type），同批加入的
+// shadowquic/mieru 大概率也不支持，一并只保留在 /raw，避免逐个报错卡导入
+const CLASH_UNSUPPORTED_TYPES = new Set(["juicity", "shadowquic", "mieru"]);
 function clashProxy(n) {
+  if (CLASH_UNSUPPORTED_TYPES.has(n.protocol)) return null;
   if (n.protocol === "ssr" && !ssrClashCompatible(n.ssrProtocol, n.obfs, n.method)) return null;
   // 来源本身是 clash 配置时原样透传（改名），保真度最高
   if (n.clashRaw) {

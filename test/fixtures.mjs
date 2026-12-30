@@ -91,7 +91,7 @@ outbound:
 log-level: info
 `, src("shadowquic-1", "x/shadowquic/1/client.yaml"));
 check("shadowquic 解析+链接", r.nodes.length === 1 && renderShareLink(assignNames(r.nodes)[0]).startsWith("shadowquic://fakeuser:fakepass@203.0.113.15:443"), r.format);
-check("shadowquic clash", renderClashYaml(r.nodes, Date.now()).includes("type: shadowquic"));
+check("shadowquic 不进 clash yaml", !renderClashYaml(r.nodes, Date.now()).includes("type: shadowquic"));
 
 // 6. 校验：缺字段丢弃、坏 server 丢弃、单坏节点不拖垮整源
 r = parseContent(JSON.stringify({ outbounds: [
