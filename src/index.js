@@ -3953,6 +3953,15 @@ function parsePluginOpts(raw) {
   }
   return Object.keys(opts).length ? opts : null;
 }
+// Mihomo 要求 plugin-opts.mode 必填（v2ray-plugin 缺 mode 直接初始化报错），上游常省略，给默认值
+function withPluginMode(plugin, opts) {
+  const o = { ...(opts || {}) };
+  if (!o.mode) {
+    if (plugin === "v2ray-plugin" || plugin === "gost-plugin") o.mode = "websocket";
+    else if (plugin === "obfs") o.mode = "http";
+  }
+  return Object.keys(o).length ? o : null;
+}
 function clashProxy(n) {
   if (n.protocol === "ssr" && !ssrClashCompatible(n.ssrProtocol, n.obfs, n.method)) return null;
   // 来源本身是 clash 配置时原样透传（改名），保真度最高
@@ -3960,10 +3969,13 @@ function clashProxy(n) {
     const raw = JSON.parse(JSON.stringify(n.clashRaw));
     raw.name = n.name;
     if (raw.udp === undefined) raw.udp = true;
+    if (raw.auth_str !== undefined && raw["auth-str"] === undefined) raw["auth-str"] = raw.auth_str;
+    delete raw.auth_str;
     if (str(raw.type).toLowerCase() === "ss" && raw.plugin) {
       const plugin = normalizeSsPlugin(raw.plugin);
       if (!plugin) return null;
       raw.plugin = plugin;
+      raw["plugin-opts"] = withPluginMode(plugin, isObj(raw["plugin-opts"]) ? raw["plugin-opts"] : null);
     }
     return raw;
   }
@@ -4015,7 +4027,8 @@ function clashProxy(n) {
         if (!plugin) return null; // Mihomo 不认识的 plugin 会让整个订阅导入失败
         p.plugin = plugin;
         const opts = n.pluginOpts && n.pluginOpts._raw ? parsePluginOpts(n.pluginOpts._raw) : n.pluginOpts;
-        if (opts) p["plugin-opts"] = opts;
+        const withMode = withPluginMode(plugin, opts);
+        if (withMode) p["plugin-opts"] = withMode;
       }
       break;
     case "ssr":

@@ -97,7 +97,7 @@ check("不支持的 ssr 不进 clash yaml", r.nodes.length === 1
 // SS plugin 名归一化 + plugin_opts 原始字符串转 plugin-opts
 r = parseContent(JSON.stringify({ configs: [
   { server: "203.0.113.41", server_port: 8388, password: "fakepass", method: "aes-256-gcm",
-    plugin: "v2ray-plugin.exe", plugin_opts: "mode=websocket;host=cdn.example.net;path=/ws;tls=true", remarks: "ss-plugin" },
+    plugin: "v2ray-plugin.exe", plugin_opts: "host=cdn.example.net;path=/ws;tls=true", remarks: "ss-plugin" },
 ] }), src("ss-txt", "SS/ssconfig.txt"));
 {
   const y = renderClashYaml(assignNames(r.nodes), Date.now());
